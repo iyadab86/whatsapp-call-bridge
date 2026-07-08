@@ -1,0 +1,20 @@
+# Secrets — NEVER commit the real environment file
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Logs / runtime
+logs/
+*.log
+pids/
+*.pid
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db

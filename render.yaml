@@ -1,0 +1,41 @@
+# Render.com Blueprint for the WhatsApp Call Bridge.
+#
+# What this does when you click "Apply":
+#   - Creates ONE always-on web service, built from the Dockerfile.
+#   - Gives it a public HTTPS URL automatically (required by the softphone).
+#   - Health-checks GET /health so Render knows the service is alive.
+#   - Prompts you for the 5 secret values (they are NOT stored in git).
+#
+# The bridge automatically binds to the $PORT that Render provides, so you
+# do NOT need to set a port here.
+services:
+  - type: web
+    name: whatsapp-call-bridge
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    # "starter" keeps the service always-on. The "free" plan sleeps after
+    # inactivity, which makes the first incoming call fail — do not use free
+    # for a phone system.
+    plan: starter
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # ── The 5 values you must paste (Render will ask for each) ──────────
+      - key: BRIDGE_SECRET
+        sync: false
+      - key: ODOO_URL
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: GRAPH_API_VERSION
+        value: v21.0
+      # ── Optional: add a TURN server for reliable audio on strict NATs ───
+      # - key: TURN_URL
+      #   sync: false
+      # - key: TURN_USERNAME
+      #   sync: false
+      # - key: TURN_PASSWORD
+      #   sync: false
