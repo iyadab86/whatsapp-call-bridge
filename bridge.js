@@ -201,14 +201,18 @@ function emitIncomingCall(call) {
     `— free desks=${freeCount} busy desks=${busyCount} (parallel OK)`,
   );
 
-  // Mute duplicate tabs of the same browser profile only
-  for (const socketId of agents.keys()) {
+  // Only silence tabs this call actually rang before (the ring moved to another
+  // tab of the same browser). Tabs never rung get nothing: a stop_ringing made
+  // older softphone code tell the ringing tab that the call had ended.
+  const rangBefore = call.rangSocketIds || new Set();
+  for (const socketId of rangBefore) {
     if (!selectedIds.has(socketId)) {
       io?.sockets?.sockets?.get(socketId)?.emit('stop_ringing', {
         callId: call.metaCallId,
       });
     }
   }
+  call.rangSocketIds = selectedIds;
 }
 
 // ── Express + Socket.IO ─────────────────────────────────────────────────
@@ -224,7 +228,7 @@ const io = new Server(server, {
 
 // ── Health (Odoo "Test Bridge" button hits this) ────────────────────────
 // recording:true proves Render is on the build that uploads call recordings.
-const BRIDGE_BUILD = 'callfix-v7-2026-11-02';
+const BRIDGE_BUILD = 'callfix-v8-2026-11-03';
 app.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
