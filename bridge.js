@@ -228,7 +228,7 @@ const io = new Server(server, {
 
 // ── Health (Odoo "Test Bridge" button hits this) ────────────────────────
 // recording:true proves Render is on the build that uploads call recordings.
-const BRIDGE_BUILD = 'multinumber-v9-2026-12-01';
+const BRIDGE_BUILD = 'multinumber-v10-2026-12-01';
 app.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
@@ -903,12 +903,15 @@ function endCall(callId, reason) {
 
   // Sequential: create/update call row first, then attach WAV
   (async () => {
+    // phone_number_id: which of our business numbers the call was on, so
+    // Odoo files it under the customer's chat for that number.
     await logCallToOdoo({
       call_id: callId,
       caller_phone: call.from,
       status: reason,
       duration,
       direction: call.direction,
+      phone_number_id: call.phoneId || PHONE_ID,
     });
     await uploadRecordingToOdoo({
       callId,
@@ -916,6 +919,7 @@ function endCall(callId, reason) {
       direction: call.direction,
       duration,
       rec: recSnapshot,
+      phoneNumberId: call.phoneId || PHONE_ID,
     });
   })().catch((e) => log('post-call Odoo sync error:', e.message || e));
 }
@@ -951,7 +955,7 @@ async function logCallToOdoo(params) {
   }
 }
 
-async function uploadRecordingToOdoo({ callId, callerPhone, direction, duration, rec }) {
+async function uploadRecordingToOdoo({ callId, callerPhone, direction, duration, rec, phoneNumberId }) {
   if (!ODOO_URL) {
     log('Odoo call_recording SKIPPED: ODOO_URL not set');
     return;
@@ -996,6 +1000,7 @@ async function uploadRecordingToOdoo({ callId, callerPhone, direction, duration,
           duration: duration || Math.round(mixed.length / sampleRate),
           caller_phone: callerPhone,
           direction,
+          phone_number_id: phoneNumberId,
           secret: SECRET,
         },
       }),
