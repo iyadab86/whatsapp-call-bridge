@@ -228,7 +228,7 @@ const io = new Server(server, {
 
 // ── Health (Odoo "Test Bridge" button hits this) ────────────────────────
 // recording:true proves Render is on the build that uploads call recordings.
-const BRIDGE_BUILD = 'callfix-v8-2026-11-03';
+const BRIDGE_BUILD = 'multinumber-v9-2026-12-01';
 app.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
@@ -253,8 +253,14 @@ app.post('/webhook/calls', (req, res) => {
         const value = change.value || {};
         const contacts = value.contacts || [];
         const callerName = contacts[0]?.profile?.name || '';
+        // Which of our WhatsApp numbers the customer called. Meta only lets
+        // a call be answered through that same number.
+        const business = {
+          phoneId: value.metadata?.phone_number_id || '',
+          display: value.metadata?.display_phone_number || '',
+        };
         for (const c of value.calls || []) {
-          handleMetaCallEvent(c, callerName);
+          handleMetaCallEvent(c, callerName, business);
         }
         // Business-initiated call progress (RINGING / ACCEPTED / REJECTED)
         for (const s of value.statuses || []) {
@@ -269,7 +275,7 @@ app.post('/webhook/calls', (req, res) => {
   res.status(200).send('OK');
 });
 
-function handleMetaCallEvent(c, callerName) {
+function handleMetaCallEvent(c, callerName, business = {}) {
   const event = c.event;
   const callId = c.id;
   const direction = String(c.direction || '').toUpperCase();
@@ -324,6 +330,8 @@ function handleMetaCallEvent(c, callerName) {
       to: c.to,
       direction: 'inbound',
       callerName,
+      phoneId: business.phoneId || PHONE_ID,
+      businessNumber: business.display || '',
       metaOffer: c.session?.sdp,
       createdAt: Date.now(),
       answeredAt: null,
@@ -334,7 +342,7 @@ function handleMetaCallEvent(c, callerName) {
     };
     calls.set(callId, call);
     log('INCOMING call', callId, 'from', c.from, `(${callerName || 'unknown'})`,
-      `— ringing ${agents.size} agent(s)`);
+      'to', call.businessNumber || call.phoneId, `— ringing ${agents.size} agent(s)`);
     emitIncomingCall(call);
 
     // Bridge-owned timeout so one agent's local timer cannot hang up for everyone.
@@ -597,12 +605,20 @@ function isDeadCallError(msg) {
 }
 
 // ── Call Meta Graph API to control the call (pre_accept / accept / terminate)
+// The business number a call belongs to: the number the customer called
+// (inbound) or the one we called from (outbound). Falls back to the
+// configured default number for calls created before this was tracked.
+function phoneIdForCall(callId) {
+  return calls.get(callId)?.phoneId || PHONE_ID;
+}
+
 async function metaCallAction(callId, action, sdpAnswer) {
-  if (!TOKEN || !PHONE_ID) throw new Error('WHATSAPP_TOKEN / PHONE_NUMBER_ID not set');
+  const phoneId = phoneIdForCall(callId);
+  if (!TOKEN || !phoneId) throw new Error('WHATSAPP_TOKEN / PHONE_NUMBER_ID not set');
   const body = { messaging_product: 'whatsapp', call_id: callId, action };
   if (sdpAnswer) body.session = { sdp_type: 'answer', sdp: sdpAnswer };
 
-  const r = await fetch(`https://graph.facebook.com/${VER}/${PHONE_ID}/calls`, {
+  const r = await fetch(`https://graph.facebook.com/${VER}/${phoneId}/calls`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -836,7 +852,7 @@ async function handleOutbound(socket, { to, browserSdp }) {
   }
 
   const callRow = {
-    metaCallId: callId, from: phone, direction: 'outbound',
+    metaCallId: callId, from: phone, direction: 'outbound', phoneId: PHONE_ID,
     pcBrowser, pcMeta, toBrowser, toMeta, sinkBrowser, sinkMeta,
     createdAt: Date.now(), answeredAt: Date.now(), claimedBy: socket.id,
   };
